@@ -64,8 +64,10 @@ def get_candidate_features(user_ratings):
     return candidates
 
 def score_candidates(user_ratings):
+    # build average profile from users rated songs
     profile = build_preference_profile(user_ratings)
     if profile is None:
+        # if no rated songs, no scores returned
         return pd.DataFrame(columns=["track_id", "similarity"]) 
     else:
         candidates = get_candidate_features(user_ratings)
@@ -73,13 +75,20 @@ def score_candidates(user_ratings):
         matrix = candidates[feature_columns].to_numpy(dtype=float)
         profile_vector = profile[feature_columns].to_numpy(dtype=float)
 
+        # calculate vector lengths for cosine similarity calculation
+        # adapted from "numpy.linalg.norm" (NumPy v2.5 Manual)
+        # https://numpy.org/doc/stable/reference/generated/numpy.linalg.norm.html
         candidate_lengths = np.linalg.norm(matrix, axis=1)
         profile_length = np.linalg.norm(profile_vector)
         if profile_length == 0:
             return pd.DataFrame(columns=["track_id", "similarity"])
+        # calculate dot product between song candidates and user average profile
+        # adapted from "cosine_similarity" (sci-kit learn 1.9.1 documentation)
+        # https://scikit-learn.org/stable/modules/generated/sklearn.metrics.pairwise.cosine_similarity.html
         dot_products = matrix @ profile_vector
         denominators = candidate_lengths * profile_length
 
+        # divide dot products by vector lengths, and skipping zero denominators
         scores = np.divide(
             dot_products,
             denominators,
@@ -88,15 +97,19 @@ def score_candidates(user_ratings):
         )
 
         candidates["similarity"] = scores
+        # remove songs with zero-length vectors
         candidates = candidates[candidate_lengths > 0].copy()
 
         return candidates[["track_id", "similarity"]]
+    
 
+# using selected recommendation strategy
 def recommend_tracks(user_ratings, limit=10, use_clusters=False, mood="any mood"):
     if use_clusters == True:
         scored = score_clustered_candidates(user_ratings)
     else:
         scored = score_candidates(user_ratings)
+    # keep songs that matches the selected mood
     scored = filter_by_mood(scored, mood)
     ranked = scored.sort_values(
         ["similarity", "track_id"],
@@ -106,22 +119,28 @@ def recommend_tracks(user_ratings, limit=10, use_clusters=False, mood="any mood"
     return ranked.head(limit)
 
 def build_taste_clusters(user_ratings):
+    # get audio features for rated songs, if no rated songs return nothing
     taste_cluster = get_liked_features(user_ratings)
     if taste_cluster.empty:
         return None
+    # exclude track_id from cluster calculations
     numeric_measurements = taste_cluster.drop(columns=["track_id"])
     unique_count = len(numeric_measurements.drop_duplicates())
     cluster_count = max(1, min(3, unique_count // 3))
     
-
+    # adapted from scikit-Learn KMeans documentation
+    # https://scikit-learn.org/stable/modules/generated/sklearn.cluster.KMeans.html
     model = KMeans(
         n_clusters=cluster_count,
+        # use a fixed seed and try 10 starting configurations
         random_state = 42,
         n_init = 10
     )
 
     model.fit(numeric_measurements)
+    # count how many songs belong to each cluster
     cluster_sizes = np.bincount(model.labels_, minlength=cluster_count)
+    # fall back to average-profile scoring if any cluster has a size less than 3
     if (cluster_sizes < 3).any():
         average = numeric_measurements.mean(axis=0).to_numpy(dtype=float)
         return average.reshape(1, -1)

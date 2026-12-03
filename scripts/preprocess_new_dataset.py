@@ -9,16 +9,16 @@ output_folder = project_folder / "data" / "processed_1m"
 songs = pd.read_csv(input_path)
 original_count = len(songs)
 
-# Remove the exported row index.
+# Remove the exported row index
 songs = songs.loc[:, ~songs.columns.str.startswith("Unnamed:")]
 
-# Match the column names expected by our existing recommendation code.
+# Match the column names expected by our existing recommendation code
 songs = songs.rename(columns={
     "artist_name": "artists",
     "genre": "track_genre",
 })
 
-# Treat whitespace-only identification fields as missing.
+# Treat whitespace-only identification fields as missing
 required_columns = ["track_id", "artists", "track_name"]
 for column in required_columns:
     songs[column] = songs[column].str.strip()
@@ -33,8 +33,10 @@ audio_features = [
     "valence", "tempo",
 ]
 
-# Validate before writing any output.
+# Validate before writing any output
 assert songs["track_id"].is_unique, "Repeated track IDs found."
+# adapted from "Working with missing data" (pandas 3.1.2 documentation)
+# https://pandas.pydata.org/docs/user_guide/missing_data.html
 assert not songs[required_columns].isna().any().any()
 assert np.isfinite(songs[audio_features].to_numpy()).all()
 assert not songs["track_genre"].isna().any()

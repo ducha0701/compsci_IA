@@ -33,7 +33,10 @@ def home():
 def register():
     form = RegistrationForm()
 
+    # adapted from "Validating forms" (Flask-WTF Documentation)
+    # https://flask-wtf.readthedocs.io/en/1.2.x/quickstart/#validating-forms
     if form.validate_on_submit():
+        # creates account only after validation passes, password hash stored
         password_hash = generate_password_hash(form.password.data)
         connection = get_connection()
 
@@ -41,20 +44,24 @@ def register():
             cursor = connection.cursor()
             try:
                 cursor.execute(
+                    # pass account values separately from SQL statement
                     """
                     INSERT INTO users (username, password_hash)
                     VALUES (%s, %s)
                     """,
                     (form.username.data, password_hash),
                 )
+                # saves new account into database
                 connection.commit()
             finally:
                 cursor.close()
 
         except IntegrityError as error:
             connection.rollback()
+            # undoes changes after error is raised
 
             if error.errno == 1062:
+                # error 1062 means the unique value already exists
                 form.username.errors.append(
                     "That username is already taken."
                 )
@@ -206,12 +213,13 @@ def rate_song():
     if not track_exists(form.track_id.data):
         return "Unknown song.", 400
 
+# inserting new rating or update existing song-rating pair
     sql = """
         INSERT INTO ratings (user_id, track_id, rating)
         VALUES (%s, %s, %s)
         ON DUPLICATE KEY UPDATE rating = %s
     """
-
+    # supply score twice; once for insertion and once for updating
     values = (session["user_id"], form.track_id.data, form.score.data, form.score.data)
 
     connection = get_connection()
@@ -220,10 +228,12 @@ def rate_song():
         cursor = connection.cursor()
         try:
             cursor.execute(sql, values)
+            # save rating to database
             connection.commit()
         finally:
             cursor.close()
     except Exception:
+        # undo changes if error occurs
         connection.rollback()
         raise
     finally:

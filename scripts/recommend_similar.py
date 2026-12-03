@@ -8,16 +8,18 @@ processed_folder = project_folder / "data" / "processed_1m"
 songs = pd.read_csv(processed_folder / "tracks_cleaned.csv")
 features = pd.read_csv(processed_folder / "audio_features_scaled.csv")
 
-# Check that each table has one row per track.
+# Check that each table has one row per track
 assert songs["track_id"].is_unique, "Duplicate IDs in song data."
 assert features["track_id"].is_unique, "Duplicate IDs in feature data."
 
-# Check that both tables contain exactly the same tracks.
+# Check that both tables contain exactly the same tracks
 assert set(songs["track_id"]) == set(features["track_id"]), (
     "Song data and feature data contain different tracks."
 )
 
-# Connect song names and artists to their scaled audio features.
+# Connect song names and artists to their scaled audio features
+# adapted from "pandas.DataFrame.merge" (pandas 3.1.2 documentation)
+# https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.merge.html
 tracks = songs[
     ["track_id", "track_name", "artists", "track_genre"]
 ].merge(
@@ -30,11 +32,11 @@ print(f"Tracks ready for comparison: {len(tracks)}")
 print("\nFIRST MATCHED TRACK")
 print(tracks.head(1).to_string(index=False))
 
-# Use only the nine scaled audio features for the calculation.
+# Use only the nine scaled audio features for the calculation
 feature_columns = features.columns.drop("track_id")
 matrix = tracks[feature_columns].to_numpy(dtype=float)
 
-# Start with "Comedy" by Gen Hoshino, which we inspected earlier.
+# asks the user for a song title to search
 query = input("\nEnter part of a song title: ").strip()
 
 if not query:
@@ -79,12 +81,14 @@ if seed_id not in matches.head(20)["track_id"].values:
 seed_index = tracks.index[tracks["track_id"] == seed_id][0]
 seed_vector = matrix[seed_index]
 
-# Calculate vector lengths and dot products.
+# Calculate vector lengths and dot products
 lengths = np.linalg.norm(matrix, axis=1)
 seed_length = lengths[seed_index]
 assert seed_length > 0, "Selected song has no usable features."
 
 denominators = lengths * seed_length
+# adapted from "numpy.divide" (NumPy v2.5 Manual)
+# https://numpy.org/doc/stable/reference/generated/numpy.divide.html
 scores = np.divide(
     matrix @ seed_vector,
     denominators,
@@ -92,7 +96,7 @@ scores = np.divide(
     where=denominators > 0,
 )
 
-# A song compared with itself should score approximately 1.
+# A song compared with itself should score approximately 1
 assert np.isclose(scores[seed_index], 1.0), "Self-similarity check failed."
 
 results = tracks[
@@ -100,7 +104,7 @@ results = tracks[
 ].copy()
 results["similarity"] = scores
 
-# Exclude the selected track and zero-length vectors.
+# Exclude the selected track and zero-length vectors
 results = results[
     (results["track_id"] != seed_id) & (lengths > 0)
 ]
